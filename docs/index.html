@@ -6,6 +6,11 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#1d4f86">
 <title>จองสนามเทนนิส</title>
+<!-- ต่อสายไว้ก่อน: ลดเวลารอตอนเปิด -->
+<link rel="preconnect" href="https://static.line-scdn.net">
+<link rel="preconnect" href="https://api.line.me" crossorigin>
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <script>
 /* ───── ตั้งค่า ───── */
 window.BOOKING_CONFIG = {
@@ -40,6 +45,10 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
 .top::before{content:"";position:absolute;inset:10px 10px auto auto;width:120px;height:78px;border:3px solid rgba(255,255,255,.22);border-right:0;border-top:0}
 .top h1{font-size:32px;line-height:1.2;font-weight:700;position:relative}
 .top .who{font-size:19px;opacity:.9;margin-top:2px;position:relative}
+.top .sync{position:relative;display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.16);font-size:19px;font-weight:700}
+.top .sync[hidden]{display:none}
+.top .sync .dot{width:18px;height:18px;border-radius:50%;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;flex:none}
+.stale .grid .slot,.stale .grid .bk,.stale .mb button{opacity:.55}
 .days{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:14px;position:relative}
 .day{border:0;background:var(--courtDeep);color:#fff;border-radius:14px 14px 0 0;padding:10px 4px 12px;font-size:19px;line-height:1.2;font-weight:700;min-height:70px}
 .day small{display:block;font-size:16px;font-weight:400;opacity:.85}
@@ -116,7 +125,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
 .spin{width:70px;height:70px;margin:0 auto 20px;border-radius:50%;border:8px solid var(--courtSoft);border-top-color:var(--court)}
 .bigicon{width:108px;height:108px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;font-size:60px;font-weight:700;background:var(--errSoft);color:var(--err);border:4px solid var(--err)}
 @media (prefers-reduced-motion:no-preference){
-  .spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+  .spin,.top .sync .dot{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
   .sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(40%)}to{transform:none}}
   .tick.pop{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.6)}to{transform:scale(1)}}
 }
@@ -136,6 +145,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
     <header class="top">
       <h1 id="b-title" tabindex="-1">จองสนามเทนนิส</h1>
       <p class="who" id="b-who"></p>
+      <p class="sync" id="b-sync" role="status" hidden><span class="dot" aria-hidden="true"></span>กำลังอัปเดตตาราง…</p>
       <div class="days" id="days" role="tablist" aria-label="เลือกวัน"></div>
     </header>
     <div class="note" id="b-note" hidden></div>
@@ -194,12 +204,12 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
 (function () {
   'use strict';
   var CFG = window.BOOKING_CONFIG;
-  var BUILD = '5';
+  var BUILD = '6';
   var MOCK = /[?&]mock=1(&|$)/.test(location.search) && location.protocol === 'file:';
   var TEST = false;
   try { if (/[?&]test=1(&|$)/.test(location.search)) sessionStorage.setItem('tb_test', '1'); TEST = sessionStorage.getItem('tb_test') === '1'; } catch (x) {}
   var $ = function (id) { return document.getElementById(id); };
-  var S = { data: null, day: null, idToken: null, busy: false, retry: null, pick: null, len: 90, cancelId: null, lastFocus: null, arrive: {} };
+  var S = { data: null, day: null, idToken: null, busy: false, retry: null, pick: null, len: 90, cancelId: null, lastFocus: null, arrive: {}, stale: false };
 
   // ───── เวลา ─────
   function hhmm(m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }
@@ -259,10 +269,29 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
         location.replace(location.pathname + '?b=' + m[1] + location.hash); return new Promise(function () {});
       }).catch(function () { clearTimeout(t); });
   }
+  // ───── ตารางครั้งก่อน (เก็บในเครื่อง): วาดทันทีตอนเปิด แล้วแทนด้วยของสดเมื่อเซิร์ฟเวอร์ตอบ ─────
+  var KEEP = 'tb_board_v1';
+  function keepBoard(r) {
+    try {
+      localStorage.setItem(KEEP, JSON.stringify({ at: Date.now(), d: { ok: true, now: r.now, me: r.me, days: r.days, bookings: r.bookings, blocks: r.blocks, court: r.court, rules: r.rules } }));
+    } catch (x) {}
+  }
+  function keptBoard() {   // ใช้ได้เฉพาะของวันเดียวกัน; เวลา "ตอนนี้" = เวลาเซิร์ฟเวอร์ตอนเก็บ + เวลาที่ผ่านไป (ไม่พึ่งนาฬิกาเครื่องว่าตรงไหม)
+    try {
+      var k = JSON.parse(localStorage.getItem(KEEP) || 'null'), d = k && k.d;
+      if (!d || !d.now || !d.me || !d.rules || !Array.isArray(d.days) || !d.days.length || !Array.isArray(d.bookings) || !Array.isArray(d.blocks)) return null;
+      var gone = Math.floor((Date.now() - k.at) / 60000), min = d.now.min + gone;
+      if (!(gone >= 0) || !(min < 1440)) return null;
+      d.now = { date: d.now.date, min: min };
+      return d;
+    } catch (x) { return null; }
+  }
   function start() {
-    show('v-loading');
-    freshCheck().then(loadSdk)
-      .then(function () { return liff.init({ liffId: CFG.LIFF_ID }); })
+    var old = MOCK && /[?&]nokeep=1(&|$)/.test(location.search) ? null : keptBoard();
+    if (old) { S.stale = true; render(old, true); } else show('v-loading');
+    var ready = loadSdk().then(function () { return liff.init({ liffId: CFG.LIFF_ID }); });   // ขนานกับ freshCheck
+    ready.catch(function () {});
+    freshCheck().then(function () { return ready; })
       .then(function () {
         if (!liff.isInClient()) {
           if (!TEST && !MOCK) return showError('notline');
@@ -270,7 +299,11 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
         }
         S.idToken = liff.getIDToken();
         if (!S.idToken) return showError('token', function () { location.reload(); });
-        return call({ action: 'state' }, start).then(function (r) { if (r) render(r, true); });
+        return call({ action: 'state' }, start).then(function (r) {
+          if (!r) return;
+          var was = S.stale, y = window.scrollY; S.stale = false;
+          if (was && !$('v-board').hidden && $('sheet').hidden) { render(r); window.scrollTo(0, y); } else render(r, true);
+        });
       })
       .catch(function (err) { console.warn(err); showError('network', start); });
   }
@@ -380,6 +413,10 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
       var p = document.createElement('div'); p.className = 'peak'; p.style.gridRow = nBefore + 1;
       var ps = document.createElement('span'); ps.textContent = 'หลัง 16:30 จองได้วันละ 1 ครั้ง'; p.appendChild(ps); g.appendChild(p);
     }
+    $('v-board').classList.toggle('stale', S.stale);
+    $('b-sync').hidden = !S.stale;
+    if (S.stale) Array.prototype.forEach.call(document.querySelectorAll('#grid button,#mine-list button'), function (x) { x.disabled = true; x.dataset.off = '1'; });
+    else if (r.ok !== false) keepBoard(r);
     show('v-board');
     if (first) window.scrollTo(0, 0);
   }
@@ -496,7 +533,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
       setBusy(false); if (!r) return;
       closeSheet(true);
       if (!r.ok) { r.notice = 'จองไม่ได้: |' + (REASON[r.error] || 'ลองเวลาอื่น'); render(r); window.scrollTo(0, 0); $('live').textContent = $('b-note').textContent; return; }
-      S.data = r; showDone(r.done);
+      S.data = r; keepBoard(r); showDone(r.done);
     });
   }
   function doCancel() {
@@ -506,7 +543,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
       setBusy(false); $('sh-cancel-ok').textContent = 'ยกเลิกการจองนี้'; if (!r) return;
       closeSheet(true);
       if (!r.ok) { r.notice = 'ยกเลิกไม่ได้: |' + (REASON[r.error] || ''); render(r); window.scrollTo(0, 0); return; }
-      S.data = r; showDone(r.done);
+      S.data = r; keepBoard(r); showDone(r.done);
     });
   }
   function showDone(x) {
@@ -548,7 +585,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
   $('err-retry').addEventListener('click', function () { var f = S.retry; S.retry = null; if (f) f(); });
 
   function quietRefresh() {
-    if (S.busy || !S.idToken || !S.data || $('v-board').hidden || !$('sheet').hidden || document.hidden) return;
+    if (S.busy || S.stale || !S.idToken || !S.data || $('v-board').hidden || !$('sheet').hidden || document.hidden) return;
     fetch(CFG.API_URL, { method: 'POST', redirect: 'follow', body: JSON.stringify({ action: 'state', idToken: S.idToken }), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (r) { if (r && r.ok && r.days && !S.busy && !$('v-board').hidden && $('sheet').hidden) { var y = window.scrollY; render(r); window.scrollTo(0, y); } })

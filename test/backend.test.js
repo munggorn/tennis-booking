@@ -71,4 +71,55 @@ shB.getRange = function (r0, c0) { const rg = realRange.apply(shB, arguments); i
 const ce = console.error; console.error = () => {};
 r = g5.post({ action: 'state', idToken: 'tA' }); console.error = ce;
 t('จดไม่ได้ ตารางยังเปิด', [r.ok, r.bookings[0].att], [true, 'noshow']);
+// ───── แคช token + ผู้ใช้ (เปิดหน้าเร็วขึ้น) ─────
+const h = load({ tokens: { tA: 'UA', tB: 'UB', tN: 'UN' } });
+h.addUser('UA', 'สมชาย', 'ใจดี', '1001', 'พนักงาน');
+h.addUser('UB', 'สมหญิง', 'รักดี', '1002', 'พนักงาน');
+const T0 = new Date('2026-12-01T01:00:00Z');   // 08:00
+const at = min => new Date(T0.getTime() + min * 60000);
+r = h.post({ action: 'state', idToken: 'tA' }); t('ครั้งแรก: ถาม LINE 1 ครั้ง', [r.ok, r.me.name, h.stats.fetch], [true, 'สมชาย ใจดี', 1]);
+t('มีเวลาที่สคริปต์ใช้ในคำตอบ', typeof r.ms, 'number');
+let opens = h.stats.open;
+r = h.post({ action: 'state', idToken: 'tA' }); t('ครั้งที่สอง: ไม่ถาม LINE ซ้ำ', [r.ok, r.me.name, h.stats.fetch], [true, 'สมชาย ใจดี', 1]);
+t('ครั้งที่สอง: เปิดชีต 2 ครั้ง (จอง + เช็กอิน) ไม่เปิดซ้ำ', h.stats.open - opens, 2);
+r = h.post({ action: 'state', idToken: 'tB' }); t('token อื่น = คนอื่น ไม่ปนกัน', [r.me.name, h.stats.fetch], ['สมหญิง รักดี', 2]);
+r = h.post({ action: 'state', idToken: 'tZ' }); t('token ปลอมไม่ผ่าน', r.error, 'bad_token');
+r = h.post({ action: 'state', idToken: 'tZ' }); t('token ปลอมไม่ถูกจำ: ถาม LINE ทุกครั้ง', [r.error, h.stats.fetch], ['bad_token', 4]);
+t('กุญแจแคช = แฮชของ token หรือรหัสไลน์ ไม่มี token ตัวจริง', [...h.cache.keys()].sort().map(k => k.replace(/^tk1:[A-Za-z0-9_=-]{43,44}$/, 'tk1:<sha256>')), ['tk1:<sha256>', 'tk1:<sha256>', 'us1:UA', 'us1:UB']);
+// พนักงานถูกเปลี่ยนประเภทในชีตเช็กอิน: ตารางใช้ค่าที่จำได้ไม่เกิน 6 ชม. แต่ "จอง" ต้องเห็นทันที
+h.checkin.sheets['ผู้ใช้'].rows[1][4] = 'ผู้เกษียณ';
+r = h.post({ action: 'state', idToken: 'tA' }); t('ดูตาราง: ยังใช้ข้อมูลผู้ใช้ที่จำไว้', r.me.canBook, true);
+r = h.post({ action: 'book', idToken: 'tA', date: '2026-12-01', court: '3', start: 1020, len: 60 }); t('จอง: อ่านผู้ใช้สด ผู้เกษียณจองไม่ได้', [r.ok, r.error, r.me.canBook], [false, 'not_employee', false]);
+r = h.post({ action: 'state', idToken: 'tA' }); t('หลังจอง: ค่าที่จำถูกล้าง', r.me.canBook, false);
+// คนที่ยังจองไม่ได้ไม่ถูกจำ: แก้ประเภทเป็นพนักงานแล้วเห็นทันที
+h.checkin.sheets['ผู้ใช้'].rows[1][4] = 'พนักงาน';
+r = h.post({ action: 'state', idToken: 'tA' }); t('แก้เป็นพนักงานแล้วจองได้ทันที', [r.me.canBook, h.stats.fetch], [true, 4]);
+// ชื่อที่จำไว้หมดอายุใน 6 ชม. (token ใหม่ของคนเดิมใช้ค่าที่จำของคนเดิมได้)
+h.checkin.sheets['ผู้ใช้'].rows[1][1] = 'สมชัย';
+h.tokens.tA2 = 'UA';
+r = h.post({ action: 'state', idToken: 'tA2' }); t('token ใหม่ คนเดิม: ถาม LINE แต่ไม่อ่านแท็บผู้ใช้', [r.me.name, h.stats.fetch], ['สมชาย ใจดี', 5]);
+h.setNow(at(359)); h.tokens.tA3 = 'UA'; r = h.post({ action: 'state', idToken: 'tA3' }); t('ก่อน 6 ชม.: ยังเป็นชื่อที่จำ', r.me.name, 'สมชาย ใจดี');
+h.setNow(at(361)); h.tokens.tA4 = 'UA'; r = h.post({ action: 'state', idToken: 'tA4' }); t('เกิน 6 ชม.: อ่านผู้ใช้ใหม่', r.me.name, 'สมชัย ใจดี');
+h.setNow(T0);
+// ยังไม่ลงทะเบียน: ไม่จำ ลงทะเบียนแล้วเห็นทันที
+r = h.post({ action: 'state', idToken: 'tN' }); t('ยังไม่ลงทะเบียน', r.me.registered, false);
+h.addUser('UN', 'ใหม่', 'มาแรง', '1003', 'พนักงาน');
+r = h.post({ action: 'state', idToken: 'tN' }); t('ลงทะเบียนแล้วเห็นทันที', [r.me.registered, r.me.name], [true, 'ใหม่ มาแรง']);
+// token หมดอายุ: LINE ไม่รับแล้ว → แคชก็ต้องไม่รับ
+let f0 = h.stats.fetch;
+h.setNow(at(59)); r = h.post({ action: 'state', idToken: 'tB' }); t('59 นาที: ยังใช้ token ที่จำ', [r.ok, h.stats.fetch - f0], [true, 0]);
+delete h.tokens.tB;
+h.setNow(at(61)); r = h.post({ action: 'state', idToken: 'tB' }); t('เกินอายุ token: ถาม LINE ใหม่และไม่ผ่าน', [r.error, h.stats.fetch - f0], ['bad_token', 1]);
+// LINE ไม่บอกวันหมดอายุ → ไม่จำ
+const h2 = load({ tokens: { tA: 'UA' } }); h2.addUser('UA', 'สมชาย', 'ใจดี', '1001', 'พนักงาน'); h2.hooks.noExp = true;
+h2.post({ action: 'state', idToken: 'tA' }); r = h2.post({ action: 'state', idToken: 'tA' });
+t('ไม่มี exp: ไม่จำ token (จำแต่ผู้ใช้)', [r.ok, h2.stats.fetch, [...h2.cache.keys()]], [true, 2, ['us1:UA']]);
+// แคชล่ม → ยังใช้งานได้ตามเดิม
+const h3 = load({ tokens: { tA: 'UA' } }); h3.addUser('UA', 'สมชาย', 'ใจดี', '1001', 'พนักงาน'); h3.hooks.cacheFail = true;
+r = h3.post({ action: 'state', idToken: 'tA' }); t('แคชล่ม: เปิดตารางได้', [r.ok, r.me.name], [true, 'สมชาย ใจดี']);
+r = h3.post({ action: 'book', idToken: 'tA', date: '2026-12-01', court: '3', start: 1020, len: 60 }); t('แคชล่ม: จองได้', [r.ok, r.done.kind], [true, 'booked']);
+// ค่าตั้งที่เปลี่ยนระหว่างคำขอ ต้องมีผลในคำขอถัดไป (memo ล้างทุกคำขอ)
+const h4 = load({ tokens: { tA: 'UA' } }); h4.addUser('UA', 'สมชาย', 'ใจดี', '1001', 'พนักงาน');
+r = h4.post({ action: 'state', idToken: 'tA' }); t('จุดสนามค่าเริ่มต้น', r.court.set, true);
+h4.props.COURT_LAT = 'x'; r = h4.post({ action: 'state', idToken: 'tA' }); t('แก้ค่าตั้งแล้วคำขอถัดไปเห็น', r.court.set, false);
 console.log('backend ผ่าน ' + n + ' ข้อ');

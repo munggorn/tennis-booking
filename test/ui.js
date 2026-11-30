@@ -101,6 +101,53 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     check(tag + ' คนนอกไม่เห็นชื่อ', !(await s3.page.textContent('#grid')).includes('สมหญิง'));
     await s3.shot('9-unregistered'); await s3.ctx.close();
   }
+  // ───── ตารางครั้งก่อนวาดทันที แล้วแทนด้วยของสด (BUILD 6) ─────
+  {
+    const g = load({ tokens: { tA: 'UA', tB: 'UB' }, now: new Date('2026-12-01T08:10:00Z') });   // 15:10
+    g.addUser('UA', 'สมชาย', 'ใจดี', '1001', 'พนักงาน'); g.addUser('UB', 'สมหญิง', 'รักดี', '1002', 'พนักงาน');
+    g.post({ action: 'book', idToken: 'tB', date: '2026-12-01', court: '3', start: 1080, len: 90 });
+    const s = await session(browser, 'tA', g, { width: 375, height: 812 }, 'keep'), p = s.page;
+    check('keep ครั้งแรก: ไม่มีแถบกำลังอัปเดต', await p.isHidden('#b-sync'));
+    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('tb_board_v1')));
+    check('keep เก็บตารางไว้ในเครื่อง', !!kept && kept.d.bookings.length === 1 && !('idToken' in kept.d) && !JSON.stringify(kept).includes('tA'));
+    // เปิดอีกครั้ง: เซิร์ฟเวอร์ตอบช้า 2 วินาที ระหว่างนั้นมีคนจองเพิ่ม
+    g.post({ action: 'book', idToken: 'tB', date: '2026-12-02', court: '4', start: 600, len: 60 });
+    g.post({ action: 'book', idToken: 'tA', date: '2026-12-01', court: '4', start: 1020, len: 60 });   // ของฉัน 17:00–18:00
+    let hold = 2000, reply = null;
+    await p.unroute('**/macros/**');
+    await p.route('**/macros/**', async route => { const body = JSON.parse(route.request().postData()); await new Promise(r => setTimeout(r, hold)); await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reply || g.post(body)) }); });
+    const t0 = Date.now(); await p.reload(); await p.waitForSelector('#v-board:not([hidden])');
+    const shownIn = Date.now() - t0;
+    check('keep เปิดซ้ำ: เห็นตารางก่อนเซิร์ฟเวอร์ตอบ', shownIn < 1500, shownIn);
+    check('keep เปิดซ้ำ: แถบกำลังอัปเดตขึ้น', await p.isVisible('#b-sync'));
+    check('keep เปิดซ้ำ: ยังกดจอง/ยกเลิกไม่ได้', (await p.$$('#grid button:not([disabled]), #mine-list button:not([disabled])')).length === 0 && (await p.$$('#grid button')).length > 5);
+    check('keep เปิดซ้ำ: เปลี่ยนวันได้', (await p.$$('.day:not([disabled])')).length === 4);
+    check('keep เปิดซ้ำ: ยังไม่เห็นการจองใหม่ของฉัน', await p.isHidden('#mine'));
+    check('keep เปิดซ้ำ: ไม่ล้นจอ', await noOverflow(p));
+    await s.shot('1-stale');
+    await p.waitForSelector('#b-sync', { state: 'hidden', timeout: 6000 });
+    check('keep ของสดมาแล้ว: เห็นการจองของฉัน', await p.isVisible('#mine') && (await p.textContent('#mine-list')).includes('17:00'));
+    check('keep ของสดมาแล้ว: กดได้', (await p.$$('#grid .slot:not([disabled])')).length > 3 && (await p.$$('#mine-list button:not([disabled])')).length >= 1);
+    await p.click('[aria-label="คอร์ท 3 16:00 ว่าง"]'); check('keep ของสดมาแล้ว: แผ่นจองเปิด', await p.isVisible('#sheet'));
+    await s.shot('2-fresh');
+    // ของเก่าข้ามวัน / ข้อมูลเสีย / นาฬิกาเครื่องถอยหลัง → ไม่ใช้ ขึ้นหน้ากำลังเปิดตามเดิม
+    const bads = [['ข้ามวัน', JSON.stringify({ at: Date.now() - 20 * 3600e3, d: kept.d })], ['ข้อมูลเสีย', '{oops'], ['นาฬิกาเครื่องถอยหลัง', JSON.stringify({ at: Date.now() + 3600e3, d: kept.d })]];
+    for (const [name, bad] of bads) {
+      await p.evaluate(v => localStorage.setItem('tb_board_v1', v), bad);
+      await p.reload(); await p.waitForTimeout(400);
+      check('keep ' + name + ': ไม่ใช้ของเก่า', await p.isVisible('#v-loading') && await p.isHidden('#v-board'));
+      await p.waitForSelector('#v-board:not([hidden])', { timeout: 6000 });
+      check('keep ' + name + ': แล้วเปิดตารางสดได้', await p.isHidden('#b-sync'));
+    }
+    // ของเก่าขึ้นแล้ว แต่เซิร์ฟเวอร์ไม่รับ token → ต้องไปหน้าแจ้งปัญหา ไม่ค้างที่ตารางเก่า
+    reply = { ok: false, error: 'bad_token' }; hold = 600;
+    await p.reload(); await p.waitForSelector('#v-board:not([hidden])');
+    check('keep token ไม่ผ่าน: ตารางเก่าขึ้นก่อน', await p.isVisible('#b-sync'));
+    await p.waitForSelector('#v-error:not([hidden])', { timeout: 6000 });
+    check('keep token ไม่ผ่าน: ไปหน้าแจ้งปัญหา', await p.isHidden('#v-board') && (await p.textContent('#err-title')).includes('ต้องเปิดใหม่'));
+    check('keep ไม่มี error ในหน้า', s.errs.length === 0, s.errs);
+    await s.ctx.close();
+  }
   await browser.close();
   console.log(`\n${pass} pass, ${fail} fail`); process.exit(fail ? 1 : 0);
 })();

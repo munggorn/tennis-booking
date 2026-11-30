@@ -31,6 +31,7 @@ var RECENT_ROWS = 3000;
 
 // ───────────────────────── web app ─────────────────────────
 function doGet() {
+  _memo = {};
   var ready = !!PropertiesService.getScriptProperties().getProperty('SHEET_ID');
   if (!ready) { try { setup(); ready = true; } catch (err) { console.error(err && err.stack || err); } }
   var users = false;
@@ -41,9 +42,11 @@ function doGet() {
 }
 
 function doPost(e) {
-  var out;
+  var out, t0 = Date.now();
+  _memo = {};
   try { out = handle_(e); }
   catch (err) { console.error(err && err.stack || err); out = { ok: false, error: 'server_error' }; }
+  if (out && typeof out === 'object') out.ms = Date.now() - t0;   // เวลาที่สคริปต์ใช้ (ไว้วัดความเร็ว)
   return json_(out);
 }
 
@@ -53,9 +56,9 @@ function handle_(e) {
   if (!body || typeof body !== 'object') return { ok: false, error: 'bad_request' };
   var action = String(body.action || '');
   if (['state', 'book', 'cancel', 'arrive'].indexOf(action) < 0) return { ok: false, error: 'bad_request' };
-  var v = verifyIdToken_(body.idToken);
+  var v = identify_(body.idToken, action === 'book');   // จอง: อ่านแท็บผู้ใช้สดเสมอ (กติกา "เฉพาะพนักงาน" ต้องตรง ณ ตอนจอง)
   if (!v.ok) return v;
-  var sub = v.sub, user = findUser_(sub);
+  var sub = v.sub, user = v.user;
 
   if (action === 'state') return state_(sub, user, new Date());
   if (action === 'arrive') { var a = arrive_(sub, user, body, new Date()); if (!a.ok) return a; SpreadsheetApp.flush(); var sa = state_(sub, user, new Date()); sa.arrive = a.arrive; return sa; }
@@ -217,6 +220,34 @@ function findUser_(sub) {
 }
 
 // ───────────────────────── LINE ─────────────────────────
+// ตรวจ token + หาผู้ใช้ โดยจำผลไว้ใน CacheService (ลดเวลารอเปิดหน้า)
+//   token ที่ LINE ยืนยันแล้ว: จำถึงเวลาหมดอายุของ token เอง (กุญแจ = SHA-256 ของ token; token ที่ไม่ผ่านไม่จำ)
+//   ผู้ใช้: จำ 6 ชม. เฉพาะคนที่จองได้ (พนักงาน) — คนที่ยังไม่ลงทะเบียน/ยังจองไม่ได้ อ่านสดทุกครั้ง แก้ข้อมูลแล้วเห็นทันที
+//   คำสั่ง "จอง" อ่านแท็บผู้ใช้สดเสมอ (freshUser) กติกา "เฉพาะพนักงาน" จึงตรง ณ ตอนจอง
+var USER_TTL_S = 21600;
+function cache_() { try { return CacheService.getScriptCache(); } catch (x) { return null; } }
+function tokenKey_(token) { return 'tk1:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token)); }
+function cacheGet_(c, key) { try { var raw = c && key ? c.get(key) : null; return raw ? JSON.parse(raw) : null; } catch (x) { return null; } }
+function cachePut_(c, key, obj, ttl) { if (!c || !key || !(ttl >= 10)) return; try { c.put(key, JSON.stringify(obj), Math.min(Math.floor(ttl), 21600)); } catch (x) { console.error('cache put: ' + x); } }
+function identify_(token, freshUser) {
+  if (!token || typeof token !== 'string' || token.length > 4096) return { ok: false, error: 'no_token' };
+  var c = cache_(), tkey = '', nowS = Math.floor(new Date().getTime() / 1000);
+  try { tkey = tokenKey_(token); } catch (x) { tkey = ''; }
+  var tk = cacheGet_(c, tkey);
+  if (!tk || typeof tk.sub !== 'string' || !tk.sub || !(tk.exp > nowS)) {
+    var v = verifyIdToken_(token);
+    if (!v.ok) return v;
+    tk = { sub: v.sub, exp: v.exp };
+    cachePut_(c, tkey, tk, tk.exp - nowS);
+  }
+  var ukey = 'us1:' + tk.sub, user = freshUser ? null : cacheGet_(c, ukey);
+  if (!user || user.group !== RULES.BOOKER_GROUP) {
+    user = findUser_(tk.sub);
+    if (user && user.group === RULES.BOOKER_GROUP) cachePut_(c, ukey, user, USER_TTL_S);
+    else if (c) { try { c.remove(ukey); } catch (x) {} }
+  }
+  return { ok: true, sub: tk.sub, user: user };
+}
 function verifyIdToken_(token) {
   if (!token || typeof token !== 'string' || token.length > 4096) return { ok: false, error: 'no_token' };
   var res;
@@ -228,25 +259,36 @@ function verifyIdToken_(token) {
   if (code !== 200) return { ok: false, error: 'bad_token' };
   var j; try { j = JSON.parse(res.getContentText()); } catch (x) { return { ok: false, error: 'bad_token' }; }
   if (!j || typeof j.sub !== 'string' || !j.sub) return { ok: false, error: 'bad_token' };
-  return { ok: true, sub: j.sub };
+  return { ok: true, sub: j.sub, exp: +j.exp || 0 };
 }
 
 // ───────────────────────── ทั่วไป ─────────────────────────
-function prop_(k, d) { var v = PropertiesService.getScriptProperties().getProperty(k); return v ? String(v).trim() : d; }
+var _memo = {};   // ของที่เปิดแล้วในคำขอนี้ (ล้างทุกคำขอใน doPost/doGet) — ไม่เปิดชีตเดิมซ้ำ
+function prop_(k, d) {
+  var p = _memo.props || (_memo.props = {});
+  if (!(k in p)) p[k] = PropertiesService.getScriptProperties().getProperty(k);
+  return p[k] ? String(p[k]).trim() : d;
+}
 function court_() {
   var lat = parseFloat(prop_('COURT_LAT', '13.18569')), lng = parseFloat(prop_('COURT_LNG', '100.94170'));   // กลางคอร์ท 3-4 (Google Maps ดาวเทียม)
   return isFinite(lat) && isFinite(lng) ? { lat: lat, lng: lng, radius: +prop_('COURT_RADIUS_M', '150') } : { lat: 0 };
 }
-function checkinSheet_() { return SpreadsheetApp.openById(prop_('CHECKIN_SHEET_ID', DEFAULT_CHECKIN_SHEET_ID)); }
+function checkinSheet_() { return _memo.ck || (_memo.ck = SpreadsheetApp.openById(prop_('CHECKIN_SHEET_ID', DEFAULT_CHECKIN_SHEET_ID))); }
 function ss_() {
+  if (_memo.ss) return _memo.ss;
   var props = PropertiesService.getScriptProperties(), id = props.getProperty('SHEET_ID');
-  if (id) return SpreadsheetApp.openById(id);
+  if (id) return (_memo.ss = SpreadsheetApp.openById(id));
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('ไม่พบชีต: รัน setup() ในชีตก่อน');
   props.setProperty('SHEET_ID', ss.getId());
-  return ss;
+  return (_memo.ss = ss);
 }
-function sheet_(name) { var sh = ss_().getSheetByName(name); if (!sh) throw new Error('ไม่พบแท็บ ' + name); return sh; }
+function sheet_(name) {
+  var m = _memo.sh || (_memo.sh = {});
+  if (m[name]) return m[name];
+  var sh = ss_().getSheetByName(name); if (!sh) throw new Error('ไม่พบแท็บ ' + name);
+  return (m[name] = sh);
+}
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function fmt_(d, f) { return Utilities.formatDate(d, TZ, f); }
 function text_(s) { s = String(s == null ? '' : s); return /^[=+\-@']/.test(s) ? "'" + s : s; }
