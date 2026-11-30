@@ -25,7 +25,7 @@ var BOOK_HEADERS = ['รหัสการจอง', 'วันที่', 'ค
 var B = { id: 0, date: 1, court: 2, start: 3, end: 4, sub: 5, name: 6, emp: 7, status: 8, at: 9, cancelAt: 10, att: 11 };
 var BLOCK_HEADERS = ['วันที่ (2026-12-31)', 'คอร์ท (3 / 4 / ทั้งหมด)', 'เริ่ม (07:00)', 'ถึง (22:00)', 'เหตุผล'];
 var ARRIVE_HEADERS = ['วันที่', 'เวลา', 'รหัสไลน์', 'ชื่อ-นามสกุล', 'latitude', 'longitude', 'ความแม่นยำ (ม.)', 'ห่างสนาม (ม.)', 'อยู่ที่สนาม'];
-var ST_ACTIVE = 'จอง', ST_CANCEL = 'ยกเลิก', ATT = { arrived: 'มา', noshow: 'ไม่มา' };
+var ST_ACTIVE = 'จอง', ST_CANCEL = 'ยกเลิก', ATT = { arrived: 'มา', noshow: 'ไม่ได้ยืนยัน' };
 var TAB_CHECKIN = 'เช็กอิน';
 var RECENT_ROWS = 3000;
 

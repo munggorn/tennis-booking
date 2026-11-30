@@ -204,7 +204,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
 (function () {
   'use strict';
   var CFG = window.BOOKING_CONFIG;
-  var BUILD = '7';
+  var BUILD = '8';
   var MOCK = /[?&]mock=1(&|$)/.test(location.search) && location.protocol === 'file:';
   var TEST = false;
   try { if (/[?&]test=1(&|$)/.test(location.search)) sessionStorage.setItem('tb_test', '1'); TEST = sessionStorage.getItem('tb_test') === '1'; } catch (x) {}
@@ -426,7 +426,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
       el.style.gridRow = sLine(x.start) + ' / ' + eLine(x.end); el.style.gridColumn = x.court === '3' ? 2 : 3;
       var b = document.createElement('b'); b.textContent = x.kind === 'mine' ? 'ของฉัน' : x.name; el.appendChild(b);
       var s = document.createElement('span'); s.textContent = hhmm(x.start) + '–' + hhmm(x.end); el.appendChild(s);
-      if (x.att === 'noshow') { var ns = document.createElement('em'); ns.className = 'att'; ns.textContent = 'ยังไม่มา'; el.appendChild(ns); }
+      if (x.att === 'noshow') { var ns = document.createElement('em'); ns.className = 'att'; ns.textContent = 'ยังไม่ยืนยัน'; el.appendChild(ns); }
       if (el.tagName === 'BUTTON') { el.type = 'button'; el.setAttribute('aria-label', 'การจองของฉัน คอร์ท ' + x.court + ' ' + hhmm(x.start) + ' ถึง ' + hhmm(x.end) + ' แตะเพื่อยกเลิก'); el.addEventListener('click', function () { openCancel(x, el); }); }
       g.appendChild(el);
     });
@@ -457,7 +457,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
       var started = b.date === d.now.date && b.start <= d.now.min;
       var R = d.rules, inWin = b.date === d.now.date && d.now.min >= b.start - R.arriveBefore && d.now.min <= b.start + R.arriveAfter;
       if (b.att === 'arrived') S.arrive[b.id] = 'มาแล้ว';
-      else if (b.att === 'noshow') S.arrive[b.id] = 'บันทึกว่ายังไม่มา';
+      else if (b.att === 'noshow') S.arrive[b.id] = 'ยังไม่ได้ยืนยันว่าถึงสนาม';
       if (inWin && b.att !== 'arrived') {
         var ar = document.createElement('button'); ar.type = 'button'; ar.className = 'arrive'; ar.textContent = 'ถึงสนามแล้ว';
         ar.addEventListener('click', function () { arrive(b, res); }); acts.appendChild(ar);

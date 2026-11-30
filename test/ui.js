@@ -83,9 +83,13 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     await s4.shot('7-arrive'); await s4.ctx.close();
     g.setNow(new Date('2026-12-01T11:20:00Z'));  // 18:20 — สมหญิงจอง 18:00 คอร์ท 3 ไม่ได้กดถึงสนาม
     const s7 = await session(browser, 'tA', g, vp, tag);
-    check(tag + ' ยังไม่มา แสดงในตาราง', (await s7.page.textContent('#grid')).includes('ยังไม่มา'));
+    check(tag + ' ยังไม่มา แสดงในตาราง', (await s7.page.textContent('#grid')).includes('ยังไม่ยืนยัน'));
     check(tag + ' ยังไม่มา ไม่ล้นจอ', await noOverflow(s7.page));
     await s7.shot('7d-noshow'); await s7.ctx.close();
+    const s7b = await session(browser, 'tB', g, vp, tag);
+    check(tag + ' การ์ดของคนจอง บอกว่ายังไม่ได้ยืนยันว่าถึงสนาม', (await s7b.page.textContent('#mine-list')).includes('ยังไม่ได้ยืนยันว่าถึงสนาม'), await s7b.page.textContent('#mine-list'));
+    check(tag + ' การ์ดของคนจอง ไม่ล้นจอ', await noOverflow(s7b.page));
+    await s7b.page.locator('#mine-list').scrollIntoViewIfNeeded(); await s7b.shot('7f-noshow-mine'); await s7b.ctx.close();
     g.post({ action: 'book', idToken: 'tB', date: '2026-12-01', court: '4', start: 1140, len: 30 });  // 19:00–19:30 (30 นาที)
     g.setNow(new Date('2026-12-01T12:16:00Z'));  // 19:16
     const s8 = await session(browser, 'tA', g, vp, tag);
@@ -163,7 +167,7 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     await page.waitForTimeout(900);
     check('perf ส่ง 1 ครั้ง', sent.length === 1, sent.length);
     const p = (sent[0] || {}).p || {};
-    check('perf มีเวลาแต่ละช่วง เรียงตามลำดับ', p.build === '7' && p.kept === null && p.init >= 100 && p.state >= p.init && typeof p.ms === 'number', p);
+    check('perf มีเวลาแต่ละช่วง เรียงตามลำดับ', p.build === '8' && p.kept === null && p.init >= 100 && p.state >= p.init && typeof p.ms === 'number', p);
     check('perf บอกว่าเปิดในไลน์ ระบบ และอายุ token', p.inLine === true && p.os === 'ios' && p.tokAge >= 41 && p.tokAge <= 44, p);
     check('perf ส่งแต่ชื่อคีย์ใน URL ไม่ส่งค่า', p.keys === 'access_token,id_token|mock,liff.state' && !JSON.stringify(p).includes('SECRET'), p.keys);
     check('perf ไม่มีชื่อหรือรหัสไลน์', !/UA|สมชาย/.test(JSON.stringify(p)), p);
