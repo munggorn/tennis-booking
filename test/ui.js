@@ -8,7 +8,7 @@ let pass = 0, fail = 0;
 const check = (n, c, i) => { if (c) { pass++; console.log('PASS  ' + n); } else { fail++; console.log('FAIL  ' + n + (i !== undefined ? ' → ' + JSON.stringify(i) : '')); } };
 
 async function session(browser, token, g, vp, tag, geo = true) {
-  const ctx = await browser.newContext(Object.assign({ viewport: vp, deviceScaleFactor: 2 }, geo ? { geolocation: { latitude: 13.1003, longitude: 100.9 }, permissions: ['geolocation'] } : {}));
+  const ctx = await browser.newContext(Object.assign({ viewport: vp, deviceScaleFactor: 2 }, geo ? { geolocation: geo === true ? { latitude: 13.1003, longitude: 100.9 } : geo, permissions: ['geolocation'] } : {}));
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await page.addInitScript(tok => { window.liff = { init: () => Promise.resolve(), isInClient: () => true, isLoggedIn: () => true, getIDToken: () => tok, closeWindow() {} }; }, token);
@@ -70,15 +70,28 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     g.props.COURT_LAT = '13.1'; g.props.COURT_LNG = '100.9';
     g.post({ action: 'book', idToken: 'tA', date: '2026-12-01', court: '4', start: 960 + 90, len: 30 });  // 17:30
     g.setNow(new Date('2026-12-01T10:10:00Z'));  // 17:10
-    const s4 = await session(browser, 'tA', g, vp, tag);
-    await s4.page.click('.arrive'); await s4.page.waitForFunction(() => /บันทึกแล้ว/.test(document.querySelector('.mb .res').textContent));
-    check(tag + ' ถึงสนาม', (await s4.page.textContent('.mb .res')).includes('อยู่ที่สนาม'), await s4.page.textContent('.mb .res'));
-    await s4.shot('7-arrive'); await s4.ctx.close();
-
     const s5 = await session(browser, 'tA', g, vp, tag, false);
     await s5.page.click('.arrive'); await s5.page.waitForFunction(() => /อนุญาต|ไม่ได้/.test(document.querySelector('.mb .res').textContent));
     const den = await s5.page.textContent('.mb .res');
     check(tag + ' ปฏิเสธตำแหน่ง ไม่มี |', !den.includes('|'), den); await s5.shot('7b-denied'); await s5.ctx.close();
+    const s6 = await session(browser, 'tA', g, vp, tag, { latitude: 13.2, longitude: 100.9 });
+    await s6.page.click('.arrive'); await s6.page.waitForFunction(() => /ยังไม่ถึงสนาม/.test(document.querySelector('.mb .res').textContent));
+    check(tag + ' นอกระยะ กดซ้ำได้', await s6.page.isVisible('.arrive'), await s6.page.textContent('.mb .res')); await s6.shot('7c-far'); await s6.ctx.close();
+    const s4 = await session(browser, 'tA', g, vp, tag);
+    await s4.page.click('.arrive'); await s4.page.waitForFunction(() => /มาแล้ว/.test(document.querySelector('.mb .res').textContent));
+    check(tag + ' ถึงสนาม = มาแล้ว ปุ่มหาย', !(await s4.page.$('.arrive')), await s4.page.textContent('.mb .res'));
+    await s4.shot('7-arrive'); await s4.ctx.close();
+    g.setNow(new Date('2026-12-01T11:20:00Z'));  // 18:20 — สมหญิงจอง 18:00 คอร์ท 3 ไม่ได้กดถึงสนาม
+    const s7 = await session(browser, 'tA', g, vp, tag);
+    check(tag + ' ยังไม่มา แสดงในตาราง', (await s7.page.textContent('#grid')).includes('ยังไม่มา'));
+    check(tag + ' ยังไม่มา ไม่ล้นจอ', await noOverflow(s7.page));
+    await s7.shot('7d-noshow'); await s7.ctx.close();
+    g.post({ action: 'book', idToken: 'tB', date: '2026-12-01', court: '4', start: 1140, len: 30 });  // 19:00–19:30 (30 นาที)
+    g.setNow(new Date('2026-12-01T12:16:00Z'));  // 19:16
+    const s8 = await session(browser, 'tA', g, vp, tag);
+    const one = await s8.page.evaluate(() => { const e = document.querySelector('.bk.one .att'); if (!e) return null; const r = e.getBoundingClientRect(), q = e.parentElement.getBoundingClientRect(); return r.right <= q.right + 0.5 && r.left >= q.left && r.width > 30; });
+    check(tag + ' ยังไม่มา ในช่อง 30 นาที อยู่ในกรอบ', one === true, one);
+    await s8.shot('7e-noshow30'); await s8.ctx.close();
     const s2 = await session(browser, 'tR', g, vp, tag);
     check(tag + ' ผู้เกษียณ เห็นคำเตือน', (await s2.page.textContent('#b-note')).includes('เฉพาะพนักงาน'));
     check(tag + ' ผู้เกษียณ กดช่องไม่ได้', (await s2.page.$$('.slot:not([disabled])')).length === 0);

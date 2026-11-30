@@ -74,7 +74,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
 .slot.past{border-color:rgba(255,255,255,.25);color:rgba(255,255,255,.45);cursor:default;background:transparent}
 .bk{border-radius:10px;background:#fff;color:var(--ink);padding:6px 10px;display:flex;flex-direction:column;justify-content:center;font-size:18px;line-height:1.25;overflow:hidden;z-index:1}
 .bk b{font-size:19px}
-.bk.mine{background:var(--ball);color:var(--ballInk)}
+.bk.own{background:var(--ball);color:var(--ballInk)}
 .bk.closed{background:repeating-linear-gradient(135deg,var(--closed) 0 10px,#dfe3e9 10px 20px);color:var(--ink)}
 .peak{grid-column:1/-1;display:flex;align-items:center;gap:8px;pointer-events:none}
 .peak::before,.peak::after{content:"";flex:1;border-top:3px dashed var(--ball)}
@@ -82,6 +82,9 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
 .bk{border:0;text-align:left;font-family:inherit;width:100%;height:100%;min-width:0}
 .bk.one{flex-direction:row;align-items:center;gap:8px}
 .bk.one span{display:none}
+.bk.one.ns{flex-direction:column;align-items:flex-start;gap:0;padding:2px 10px}
+.bk.one.ns .att{font-size:15px;line-height:1.2}
+.att{font-style:normal;font-weight:700;font-size:16px;background:var(--err);color:#fff;border-radius:999px;padding:0 10px;align-self:flex-start;white-space:nowrap}
 .bk b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .closedday{grid-column:1/-1;color:#fff;font-size:22px;text-align:center;padding:24px 0}
 
@@ -191,7 +194,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
 (function () {
   'use strict';
   var CFG = window.BOOKING_CONFIG;
-  var BUILD = '2';
+  var BUILD = '5';
   var MOCK = /[?&]mock=1(&|$)/.test(location.search) && location.protocol === 'file:';
   var TEST = false;
   try { if (/[?&]test=1(&|$)/.test(location.search)) sessionStorage.setItem('tb_test', '1'); TEST = sessionStorage.getItem('tb_test') === '1'; } catch (x) {}
@@ -300,7 +303,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
   };
   function dayItems(date) {
     var d = S.data;
-    var bks = d.bookings.filter(function (b) { return b.date === date; }).map(function (b) { return { kind: b.mine ? 'mine' : 'bk', court: b.court, start: b.start, end: b.end, name: b.name, id: b.id }; });
+    var bks = d.bookings.filter(function (b) { return b.date === date; }).map(function (b) { return { kind: b.mine ? 'mine' : 'bk', court: b.court, start: b.start, end: b.end, name: b.name, id: b.id, att: b.att }; });
     d.blocks.filter(function (k) { return k.date === date; }).forEach(function (k) {
       (k.court === 'all' ? ['3', '4'] : [k.court]).forEach(function (c) { bks.push({ kind: 'closed', court: c, start: k.start, end: k.end, name: k.reason }); });
     });
@@ -365,10 +368,11 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
     items.forEach(function (x) {
       if (x.end <= from) return;
       var el = document.createElement(x.kind === 'mine' && x.id ? 'button' : 'div');
-      el.className = 'bk' + (x.kind === 'mine' ? ' mine' : x.kind === 'closed' ? ' closed' : '') + (x.end - Math.max(x.start, from) <= R.step ? ' one' : '');
+      el.className = 'bk' + (x.kind === 'mine' ? ' own' : x.kind === 'closed' ? ' closed' : '') + (x.end - Math.max(x.start, from) <= R.step ? ' one' : '') + (x.att === 'noshow' ? ' ns' : '');
       el.style.gridRow = sLine(x.start) + ' / ' + eLine(x.end); el.style.gridColumn = x.court === '3' ? 2 : 3;
       var b = document.createElement('b'); b.textContent = x.kind === 'mine' ? 'ของฉัน' : x.name; el.appendChild(b);
       var s = document.createElement('span'); s.textContent = hhmm(x.start) + '–' + hhmm(x.end); el.appendChild(s);
+      if (x.att === 'noshow') { var ns = document.createElement('em'); ns.className = 'att'; ns.textContent = 'ยังไม่มา'; el.appendChild(ns); }
       if (el.tagName === 'BUTTON') { el.type = 'button'; el.setAttribute('aria-label', 'การจองของฉัน คอร์ท ' + x.court + ' ' + hhmm(x.start) + ' ถึง ' + hhmm(x.end) + ' แตะเพื่อยกเลิก'); el.addEventListener('click', function () { openCancel(x, el); }); }
       g.appendChild(el);
     });
@@ -393,7 +397,10 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
       row.appendChild(info);
       var acts = document.createElement('div'); acts.className = 'acts';
       var started = b.date === d.now.date && b.start <= d.now.min;
-      if (b.date === d.now.date && d.now.min >= b.start - 30) {
+      var R = d.rules, inWin = b.date === d.now.date && d.now.min >= b.start - R.arriveBefore && d.now.min <= b.start + R.arriveAfter;
+      if (b.att === 'arrived') S.arrive[b.id] = 'มาแล้ว';
+      else if (b.att === 'noshow') S.arrive[b.id] = 'บันทึกว่ายังไม่มา';
+      if (inWin && b.att !== 'arrived') {
         var ar = document.createElement('button'); ar.type = 'button'; ar.className = 'arrive'; ar.textContent = 'ถึงสนามแล้ว';
         ar.addEventListener('click', function () { arrive(b, res); }); acts.appendChild(ar);
       }
@@ -522,8 +529,8 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
       call({ action: 'arrive', lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy }, function () { arrive(b, out); }).then(function (r) {
         if (!r) return;
         var a = r.arrive || {};
-        if (!a.courtSet) return say('บันทึกแล้ว');
-        say(a.inside ? 'บันทึกแล้ว อยู่ที่สนาม' : 'บันทึกแล้ว ห่างสนาม ' + a.distance + ' ม.');
+        var msg = !a.courtSet ? 'บันทึกแล้ว' : a.inside ? 'บันทึกแล้ว อยู่ที่สนาม' : 'ยังไม่ถึงสนาม ห่าง ' + a.distance + ' ม. ถึงแล้วกดอีกครั้ง';
+        S.arrive[b.id] = msg; S.data = r; render(r);
       });
     }, function (e) {
       say(e.code === 1 ? 'ไม่ได้อนุญาตตำแหน่ง| เปิดในตั้งค่าไลน์' : 'หาตำแหน่งไม่ได้ ลองอีกครั้ง');
@@ -539,6 +546,16 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
   $('done-back').addEventListener('click', function () { render(S.data); window.scrollTo(0, 0); $('b-title').focus({ preventScroll: true }); });
   $('done-close').addEventListener('click', closeApp);
   $('err-retry').addEventListener('click', function () { var f = S.retry; S.retry = null; if (f) f(); });
+
+  function quietRefresh() {
+    if (S.busy || !S.idToken || !S.data || $('v-board').hidden || !$('sheet').hidden || document.hidden) return;
+    fetch(CFG.API_URL, { method: 'POST', redirect: 'follow', body: JSON.stringify({ action: 'state', idToken: S.idToken }), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (r) { if (r && r.ok && r.days && !S.busy && !$('v-board').hidden && $('sheet').hidden) { var y = window.scrollY; render(r); window.scrollTo(0, y); } })
+      .catch(function () {});
+  }
+  setInterval(quietRefresh, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) quietRefresh(); });
 
   if (!MOCK && (/YOUR_/.test(CFG.API_URL) || /YOUR_/.test(CFG.LIFF_ID))) { showError('setup'); return; }
   start();

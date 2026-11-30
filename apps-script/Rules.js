@@ -11,7 +11,9 @@ var RULES = {
   PEAK: 16 * 60 + 30,      // หลัง 16:30 = ช่วงคนเยอะ
   AHEAD_DAYS: 3,           // วันนี้ + อีก 3 วัน
   DAY_OPENS: 7 * 60,       // วันใหม่ (วันที่ +3) เปิดจองตอน 07:00
-  BOOKER_GROUP: 'พนักงาน'  // จองได้เฉพาะพนักงาน
+  BOOKER_GROUP: 'พนักงาน', // จองได้เฉพาะพนักงาน
+  ARRIVE_BEFORE: 30,       // ถึงสนามนับได้ตั้งแต่ 30 นาทีก่อนเริ่ม
+  ARRIVE_AFTER: 15         // ถึงเวลาเริ่ม + 15 นาทียังไม่มา = ไม่มา (pilot: แค่ติดป้าย ไม่ปล่อยสนาม)
 };
 
 function hhmm_(m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }
@@ -71,6 +73,34 @@ function checkCancel_(b, sub, today, nowMin) {
   return { ok: true };
 }
 
+/**
+ * มา / ไม่มา ของการจองทั้งชุด (pilot: ติดป้ายเท่านั้น ไม่ปล่อยสนาม)
+ * arrivals = [{date, min, sub, src}]  src = 'GPS' (กดถึงสนามแล้ว อยู่ในระยะ) | 'เช็กอิน' (แถวเช็กอินของระบบเช็กอิน)
+ * มา = มี arrival ของคนจอง ช่วง 30 นาทีก่อนเริ่ม ถึง เริ่ม+15 (GPS ก่อน เช็กอินรอง)
+ *      หรือ จองต่อเนื่อง: เริ่มตรงกับเวลาจบของการจองที่ "มา" แล้วของคนเดียวกัน
+ * ไม่มา = เลย เริ่ม+15 แล้วยังไม่มี
+ * ใส่ b.att = 'arrived' | 'noshow' | '' และ b.attSrc ให้ทุกการจองที่ active
+ */
+function markAttendance_(bookings, arrivals, today, nowMin) {
+  var act = bookings.filter(function (b) { return b.status === 'active'; })
+    .sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : x.start - y.start; });
+  act.forEach(function (b) {
+    var lo = b.start - RULES.ARRIVE_BEFORE, hi = b.start + RULES.ARRIVE_AFTER, src = '';
+    arrivals.forEach(function (a) {
+      if (a.sub === b.sub && a.date === b.date && a.min >= lo && a.min <= hi && src !== 'GPS') src = a.src || 'GPS';
+    });
+    if (!src && act.some(function (p) { return p !== b && p.sub === b.sub && p.date === b.date && p.end === b.start && p.att === 'arrived'; })) src = 'ต่อเนื่อง';
+    b.attSrc = src;
+    b.att = src ? 'arrived' : (b.date < today || (b.date === today && nowMin >= hi)) ? 'noshow' : '';
+  });
+  bookings.forEach(function (b) { if (b.status !== 'active') { b.att = ''; b.attSrc = ''; } });
+  return bookings;
+}
+function attendance_(b, arrivals, today, nowMin) {   // การจองเดียว (ใช้ใน test)
+  var c = { sub: b.sub, date: b.date, start: b.start, end: b.end, status: 'active' };
+  return markAttendance_([c], arrivals, today, nowMin)[0].att;
+}
+
 /** ระยะทาง (เมตร) ระหว่างพิกัด 2 จุด */
 function distanceM_(lat1, lng1, lat2, lng2) {
   var R = 6371000, r = Math.PI / 180;
@@ -80,4 +110,4 @@ function distanceM_(lat1, lng1, lat2, lng2) {
 }
 
 if (typeof module !== 'undefined') module.exports = { RULES: RULES, checkBooking_: checkBooking_, checkCancel_: checkCancel_,
-  bookableDays_: bookableDays_, isPeak_: isPeak_, distanceM_: distanceM_, hhmm_: hhmm_, addDays_: addDays_ };
+  bookableDays_: bookableDays_, attendance_: attendance_, markAttendance_: markAttendance_, isPeak_: isPeak_, distanceM_: distanceM_, hhmm_: hhmm_, addDays_: addDays_ };

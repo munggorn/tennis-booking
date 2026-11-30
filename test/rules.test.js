@@ -47,4 +47,22 @@ t('ยกเลิกก่อนเริ่ม', err(R.checkCancel_(b1, 'U1', 
 t('ยกเลิกหลังเริ่ม', err(R.checkCancel_(b1, 'U1', T, H(17))), 'started');
 t('ยกเลิกของคนอื่น', err(R.checkCancel_(b1, 'U9', T, H(9))), 'not_yours');
 t('ระยะทาง', R.distanceM_(13.1, 100.9, 13.1, 100.901) > 100 && R.distanceM_(13.1, 100.9, 13.1, 100.901) < 120, true);
+const bb = { sub: 'U1', date: T, start: H(17), end: H(18) };
+t('มา: กดก่อน 20 นาที', R.attendance_(bb, [{ sub: 'U1', date: T, min: H(16, 40) }], T, H(17, 20)), 'arrived');
+t('มา: กดหลังเริ่ม 15', R.attendance_(bb, [{ sub: 'U1', date: T, min: H(17, 15) }], T, H(18)), 'arrived');
+t('กดเร็วไป 31 นาที ไม่นับ', R.attendance_(bb, [{ sub: 'U1', date: T, min: H(16, 29) }], T, H(17, 20)), 'noshow');
+t('กดช้า 16 นาที ไม่นับ', R.attendance_(bb, [{ sub: 'U1', date: T, min: H(17, 16) }], T, H(18)), 'noshow');
+t('คนอื่นกด ไม่นับ', R.attendance_(bb, [{ sub: 'U2', date: T, min: H(17) }], T, H(17, 15)), 'noshow');
+t('ยังไม่ถึงเริ่ม+15', R.attendance_(bb, [], T, H(17, 14)), '');
+t('เริ่ม+15 พอดี = ไม่มา', R.attendance_(bb, [], T, H(17, 15)), 'noshow');
+t('วันพรุ่งนี้ ยังไม่ตัดสิน', R.attendance_(Object.assign({}, bb, { date: '2026-12-02' }), [], T, H(20)), '');
+const chain = [{ sub: 'U1', date: T, start: H(10), end: H(11, 30), status: 'active' }, { sub: 'U1', date: T, start: H(11, 30), end: H(13), status: 'active' },
+  { sub: 'U1', date: T, start: H(14), end: H(15), status: 'active' }, { sub: 'U2', date: T, start: H(11, 30), end: H(12), status: 'active' }];
+R.markAttendance_(chain, [{ sub: 'U1', date: T, min: H(9, 50), src: 'เช็กอิน' }], T, H(15));
+t('จองต่อเนื่อง: มาตามรอบแรก', chain.slice(0, 2).map(b => b.att + ':' + b.attSrc).join(','), 'arrived:เช็กอิน,arrived:ต่อเนื่อง');
+t('เว้นช่วง ไม่ต่อเนื่อง', chain[2].att, 'noshow');
+t('คนอื่นไม่ได้อานิสงส์', chain[3].att, 'noshow');
+const two = [{ sub: 'U1', date: T, start: H(10), end: H(11), status: 'active' }];
+R.markAttendance_(two, [{ sub: 'U1', date: T, min: H(9, 50), src: 'เช็กอิน' }, { sub: 'U1', date: T, min: H(9, 55), src: 'GPS' }], T, H(12));
+t('GPS มาก่อนเช็กอิน', two[0].attSrc, 'GPS');
 console.log('ผ่านทั้งหมด ' + n + ' ข้อ');
