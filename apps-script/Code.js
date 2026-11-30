@@ -79,7 +79,7 @@ function state_(sub, user, now) {
   var all = readBookings_(addDays_(np.today, -1)), blocks = readBlocks_(np.today);
   var arrivals = readArrivals_(addDays_(np.today, -1));
   markAttendance_(all, arrivals, np.today, np.nowMin);
-  recordAttendance_(all);
+  try { recordAttendance_(all); } catch (x) { console.error('attendance write: ' + (x && x.stack || x)); }   // จดไม่ได้ก็ยังต้องเปิดตารางได้
   var shown = all.filter(function (b) { return b.status === 'active' && days.indexOf(b.date) >= 0; });
   return {
     ok: true,

@@ -46,4 +46,29 @@ t('บันทึก มา (เช็กอิน)', g3.booking.sheets['กา
 t('doGet นับแถวเช็กอิน', JSON.parse(g3.ctx.doGet().s).checkin, { rows: 1, parsed: 1 });
 g.setNow(new Date('2026-11-30T23:30:00Z')); // 06:30 BKK 1 ธ.ค.
 r = g.post({ action: 'state', idToken: 'tA' }); t('ก่อน 07:00 มี 3 วัน', r.days.length, 3);
+// จำลองชีตจริงตอน 30 พ.ย. 16:46: หัวตาราง 11 ช่อง (ยังไม่มี มา/ไม่มา), แถวจอง 10 ช่อง, กดถึงสนามนอกระยะ 1 แถว
+const g4 = load({ tokens: { tA: 'UA', tB: 'UB', tN: 'UN' }, now: new Date('2026-11-30T09:46:00Z') });
+g4.addUser('UA', 'ก', 'ข', '1', 'พนักงาน'); g4.addUser('UB', 'ค', 'ง', '2', 'พนักงาน');
+const live = g4.booking.sheets['การจอง'].rows; live.length = 0;
+live.push(['รหัสการจอง', 'วันที่', 'คอร์ท', 'เริ่ม', 'ถึง', 'รหัสไลน์', 'ชื่อ-นามสกุล', 'รหัสพนักงาน', 'สถานะ', 'จองเมื่อ', 'ยกเลิกเมื่อ'],
+  ['97a53689', '2026-12-01', '3', '10:00', '11:00', 'UA', 'ก ข', '1', 'ยกเลิก', new Date('2026-11-30T08:45:00Z'), new Date('2026-11-30T08:46:00Z')],
+  ['ad09f032', '2026-11-30', '3', '16:30', '17:30', 'UA', 'ก ข', '1', 'ยกเลิก', new Date('2026-11-30T08:50:00Z'), new Date('2026-11-30T08:51:00Z')],
+  ['99bd13af', '2026-11-30', '4', '16:30', '17:00', 'UA', 'ก ข', '1', 'จอง', new Date('2026-11-30T09:04:00Z')]);
+g4.booking.sheets['ถึงสนาม'].rows.push(['2026-11-30', '16:06', 'UA', 'ก ข', 13.19, 100.9417, 20, 479, 'ไม่']);
+r = g4.post({ action: 'state', idToken: 'tN' }); t('ชีตจริง: คนนอกเปิดได้ เห็นยังไม่มา ไม่เห็นชื่อ', [r.ok, r.bookings.length, r.bookings[0].att, r.bookings[0].name], [true, 1, 'noshow', 'มีคนจอง']);
+t('ชีตจริง: เติมหัวตาราง + จด ไม่มา', [live[0][11], live[3][11], live[1][11] || '', live[2][11] || ''], ['มา/ไม่มา', 'ไม่มา', '', '']);
+r = g4.post({ action: 'state', idToken: 'tB' }); t('ชีตจริง: พนักงานอื่น', [r.ok, r.bookings[0].att, r.bookings[0].mine], [true, 'noshow', false]);
+r = g4.post({ action: 'state', idToken: 'tA' }); t('ชีตจริง: เจ้าของ', [r.ok, r.bookings[0].att, r.bookings[0].mine, r.bookings[0].id], [true, 'noshow', true, '99bd13af']);
+r = g4.post({ action: 'book', idToken: 'tA', date: '2026-11-30', court: '3', start: 1080, len: 60 }); t('ชีตจริง: สิทธิ์เย็นของวันนี้ถูกใช้แล้ว', r.error, 'peak_used');
+g4.setNow(new Date('2026-11-30T10:01:00Z')); // 17:01
+r = g4.post({ action: 'state', idToken: 'tB' }); t('ชีตจริง: หลัง 17:00 ยังส่งรายการมา (หน้าเว็บซ่อนช่องที่ผ่านแล้ว)', [r.ok, r.bookings.length], [true, 1]);
+// จด มา/ไม่มา ไม่ได้ ตารางต้องยังเปิดได้
+const g5 = load({ tokens: { tA: 'UA' } }); g5.addUser('UA', 'ก', 'ข', '1', 'พนักงาน');
+g5.post({ action: 'book', idToken: 'tA', date: '2026-12-01', court: '3', start: 960, len: 30 });
+g5.setNow(new Date('2026-12-01T09:50:00Z')); // 16:50
+const shB = g5.booking.sheets['การจอง'], realRange = shB.getRange;
+shB.getRange = function (r0, c0) { const rg = realRange.apply(shB, arguments); if (c0 === 12) rg.setValue = () => { throw new Error('boom'); }; return rg; };
+const ce = console.error; console.error = () => {};
+r = g5.post({ action: 'state', idToken: 'tA' }); console.error = ce;
+t('จดไม่ได้ ตารางยังเปิด', [r.ok, r.bookings[0].att], [true, 'noshow']);
 console.log('backend ผ่าน ' + n + ' ข้อ');
