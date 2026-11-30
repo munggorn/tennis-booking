@@ -12,7 +12,7 @@ function mkSheet(name) {
       const get = (fmt) => { const o = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) { const v = (rows[r - 1 + i] || [])[c - 1 + j]; row.push(v == null ? '' : fmt && v instanceof Date ? v.toISOString() : fmt ? String(v) : v); } o.push(row); } return o; };
       const rg = {
         getValues: () => get(false), getDisplayValues: () => get(true),
-        setValues(vs) { vs.forEach((row, i) => { rows[r - 1 + i] = rows[r - 1 + i] || []; row.forEach((v, j) => rows[r - 1 + i][c - 1 + j] = v); }); return rg; },
+        setValues(vs) { if (vs.length !== nr || vs.some(row => row.length !== nc)) throw new Error('The number of columns in the data does not match the number of columns in the range. data ' + vs.length + 'x' + (vs[0] || []).length + ' range ' + nr + 'x' + nc); vs.forEach((row, i) => { rows[r - 1 + i] = rows[r - 1 + i] || []; row.forEach((v, j) => rows[r - 1 + i][c - 1 + j] = v); }); return rg; },
         setValue(v) { rows[r - 1] = rows[r - 1] || []; rows[r - 1][c - 1] = v; return rg; },
         setNumberFormat() { return rg; }, setFontWeight() { return rg; }
       };

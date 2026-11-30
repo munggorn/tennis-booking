@@ -107,7 +107,7 @@ function book_(sub, user, p, now) {
   var sh = sheet_(TAB_BOOK), r = sh.getLastRow() + 1;
   sh.getRange(r, 1, 1, 9).setNumberFormat('@');
   sh.getRange(r, 1, 1, BOOK_HEADERS.length).setValues([[id, req.date, req.court, hhmm_(req.start), hhmm_(c.end), sub,
-    text_(user.name), String(user.emp), ST_ACTIVE, now, '']]);
+    text_(user.name), String(user.emp), ST_ACTIVE, now, '', '']]);
   return { ok: true, done: { kind: 'booked', id: id, date: req.date, dateLabel: dayLabel_(req.date), court: req.court, start: req.start, end: c.end } };
 }
 
