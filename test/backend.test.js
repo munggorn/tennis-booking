@@ -23,7 +23,7 @@ r = g.post({ action: 'book', idToken: 'tA', date: '2026-12-01', court: '4', star
 g.booking.sheets['ปิดสนาม'].rows.push(['2026-12-02', 'ทั้งหมด', '', '', 'ซ่อมพื้น']);
 r = g.post({ action: 'book', idToken: 'tB', date: '2026-12-02', court: '4', start: 600, len: 60 }); t('ปิดสนาม', r.error, 'closed');
 t('blocks ส่งไปหน้าเว็บ', r.blocks[0], { date: '2026-12-02', court: 'all', start: 420, end: 1320, reason: 'ซ่อมพื้น' });
-r = g.post({ action: 'arrive', idToken: 'tA', lat: 13.1, lng: 100.9, acc: 20 }); t('arrive ไม่มีพิกัดสนาม', [r.ok, r.arrive.courtSet], [true, false]);
+r = g.post({ action: 'arrive', idToken: 'tA', lat: 13.18569, lng: 100.9418, acc: 20 }); t('arrive ค่าเริ่มต้นคอร์ท 3-4', [r.ok, r.arrive.courtSet, r.arrive.inside], [true, true, true]);
 g.props.COURT_LAT = '13.1'; g.props.COURT_LNG = '100.9';
 r = g.post({ action: 'arrive', idToken: 'tA', lat: 13.1005, lng: 100.9, acc: 20 }); t('arrive ในสนาม', [r.arrive.inside, r.arrive.distance], [true, 56]);
 r = g.post({ action: 'arrive', idToken: 'tA', lat: 13.12, lng: 100.9, acc: 20 }); t('arrive ไกล', r.arrive.inside, false);

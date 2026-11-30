@@ -12,7 +12,7 @@
  *   LINE_CHANNEL_ID   = 2012829279
  *   CHECKIN_SHEET_ID  = ชีตของระบบเช็กอิน
  *   SHEET_ID          = ชีตจอง (ตั้งเองตอน setup)
- *   COURT_LAT, COURT_LNG, COURT_RADIUS_M = จุดสนามสำหรับปุ่ม "ถึงสนามแล้ว" (ไม่ตั้ง = บันทึกพิกัดอย่างเดียว)
+ *   COURT_LAT, COURT_LNG, COURT_RADIUS_M = จุดสนามสำหรับปุ่ม "ถึงสนามแล้ว" (ค่าเริ่มต้น = กลางคอร์ท 3-4, 150 ม.)
  */
 
 var TZ = 'Asia/Bangkok';
@@ -184,7 +184,7 @@ function verifyIdToken_(token) {
 // ───────────────────────── ทั่วไป ─────────────────────────
 function prop_(k, d) { var v = PropertiesService.getScriptProperties().getProperty(k); return v ? String(v).trim() : d; }
 function court_() {
-  var lat = parseFloat(prop_('COURT_LAT', '')), lng = parseFloat(prop_('COURT_LNG', ''));
+  var lat = parseFloat(prop_('COURT_LAT', '13.18569')), lng = parseFloat(prop_('COURT_LNG', '100.94170'));   // กลางคอร์ท 3-4 (Google Maps ดาวเทียม)
   return isFinite(lat) && isFinite(lng) ? { lat: lat, lng: lng, radius: +prop_('COURT_RADIUS_M', '150') } : { lat: 0 };
 }
 function checkinSheet_() { return SpreadsheetApp.openById(prop_('CHECKIN_SHEET_ID', DEFAULT_CHECKIN_SHEET_ID)); }
