@@ -81,7 +81,7 @@ function state_(sub, user, now) {
              : { registered: false, canBook: false },
     days: days.map(function (d) { return { date: d, label: dayLabel_(d) }; }),
     bookings: shown.map(function (b) {
-      return { id: b.sub === sub ? b.id : '', date: b.date, court: b.court, start: b.start, end: b.end, name: b.name, mine: b.sub === sub };
+      return { id: b.sub === sub ? b.id : '', date: b.date, court: b.court, start: b.start, end: b.end, name: user ? b.name : 'มีคนจอง', mine: b.sub === sub };   // คนนอกไม่เห็นชื่อ
     }),
     blocks: blocks.filter(function (k) { return days.indexOf(k.date) >= 0; }),
     court: { set: !!court_().lat },

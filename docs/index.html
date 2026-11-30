@@ -191,7 +191,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
 (function () {
   'use strict';
   var CFG = window.BOOKING_CONFIG;
-  var BUILD = '1';
+  var BUILD = '2';
   var MOCK = /[?&]mock=1(&|$)/.test(location.search) && location.protocol === 'file:';
   var TEST = false;
   try { if (/[?&]test=1(&|$)/.test(location.search)) sessionStorage.setItem('tb_test', '1'); TEST = sessionStorage.getItem('tb_test') === '1'; } catch (x) {}
@@ -445,7 +445,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
       b.addEventListener('click', function () { pickLen(len); });
       lens.appendChild(b);
     });
-    var want = !$('lens').querySelector('[data-len="' + S.len + '"]:disabled') ? S.len : firstOk;
+    var want = !$('lens').querySelector('[data-len="90"]:disabled') ? 90 : firstOk;
     $('sh-book').hidden = false; $('sh-cancel').hidden = true;
     pickLen(want);
     var why = reasons.length ? REASON[reasons[reasons.length - 1]] : '';
@@ -515,7 +515,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
   // ───── ถึงสนามแล้ว (GPS) ─────
   function arrive(b, out) {
     if (S.busy) return;
-    var say = function (t) { S.arrive[b.id] = t; out.hidden = false; out.textContent = t; };
+    var say = function (t) { t = t.replace(/\|/g, ' '); S.arrive[b.id] = t; out.hidden = false; out.textContent = t; };
     if (!navigator.geolocation) return say('เครื่องนี้หาตำแหน่งไม่ได้');
     say('กำลังหาตำแหน่ง…');
     navigator.geolocation.getCurrentPosition(function (pos) {

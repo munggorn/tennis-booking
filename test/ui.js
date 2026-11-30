@@ -7,8 +7,8 @@ const SHOTS = path.join(__dirname, 'shots'); fs.mkdirSync(SHOTS, { recursive: tr
 let pass = 0, fail = 0;
 const check = (n, c, i) => { if (c) { pass++; console.log('PASS  ' + n); } else { fail++; console.log('FAIL  ' + n + (i !== undefined ? ' → ' + JSON.stringify(i) : '')); } };
 
-async function session(browser, token, g, vp, tag) {
-  const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, geolocation: { latitude: 13.1003, longitude: 100.9 }, permissions: ['geolocation'] });
+async function session(browser, token, g, vp, tag, geo = true) {
+  const ctx = await browser.newContext(Object.assign({ viewport: vp, deviceScaleFactor: 2 }, geo ? { geolocation: { latitude: 13.1003, longitude: 100.9 }, permissions: ['geolocation'] } : {}));
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await page.addInitScript(tok => { window.liff = { init: () => Promise.resolve(), isInClient: () => true, isLoggedIn: () => true, getIDToken: () => tok, closeWindow() {} }; }, token);
@@ -75,12 +75,17 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     check(tag + ' ถึงสนาม', (await s4.page.textContent('.mb .res')).includes('อยู่ที่สนาม'), await s4.page.textContent('.mb .res'));
     await s4.shot('7-arrive'); await s4.ctx.close();
 
+    const s5 = await session(browser, 'tA', g, vp, tag, false);
+    await s5.page.click('.arrive'); await s5.page.waitForFunction(() => /อนุญาต|ไม่ได้/.test(document.querySelector('.mb .res').textContent));
+    const den = await s5.page.textContent('.mb .res');
+    check(tag + ' ปฏิเสธตำแหน่ง ไม่มี |', !den.includes('|'), den); await s5.shot('7b-denied'); await s5.ctx.close();
     const s2 = await session(browser, 'tR', g, vp, tag);
     check(tag + ' ผู้เกษียณ เห็นคำเตือน', (await s2.page.textContent('#b-note')).includes('เฉพาะพนักงาน'));
     check(tag + ' ผู้เกษียณ กดช่องไม่ได้', (await s2.page.$$('.slot:not([disabled])')).length === 0);
     await s2.shot('8-retiree'); await s2.ctx.close();
     const s3 = await session(browser, 'tN', g, vp, tag);
     check(tag + ' ยังไม่ลงชื่อ มีปุ่มไปเช็กอิน', await s3.page.isVisible('#b-note a.btn'));
+    check(tag + ' คนนอกไม่เห็นชื่อ', !(await s3.page.textContent('#grid')).includes('สมหญิง'));
     await s3.shot('9-unregistered'); await s3.ctx.close();
   }
   await browser.close();
