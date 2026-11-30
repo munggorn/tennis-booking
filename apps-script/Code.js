@@ -55,10 +55,11 @@ function handle_(e) {
   try { body = JSON.parse((e && e.postData && e.postData.contents) || ''); } catch (x) { body = null; }
   if (!body || typeof body !== 'object') return { ok: false, error: 'bad_request' };
   var action = String(body.action || '');
-  if (['state', 'book', 'cancel', 'arrive'].indexOf(action) < 0) return { ok: false, error: 'bad_request' };
+  if (['state', 'book', 'cancel', 'arrive', 'perf'].indexOf(action) < 0) return { ok: false, error: 'bad_request' };
   var v = identify_(body.idToken, action === 'book');   // จอง: อ่านแท็บผู้ใช้สดเสมอ (กติกา "เฉพาะพนักงาน" ต้องตรง ณ ตอนจอง)
   if (!v.ok) return v;
   var sub = v.sub, user = v.user;
+  if (action === 'perf') return perf_(body.p, new Date());
 
   if (action === 'state') return state_(sub, user, new Date());
   if (action === 'arrive') { var a = arrive_(sub, user, body, new Date()); if (!a.ok) return a; SpreadsheetApp.flush(); var sa = state_(sub, user, new Date()); sa.arrive = a.arrive; return sa; }
@@ -217,6 +218,33 @@ function findUser_(sub) {
     if (v[i][0] === sub) return { name: (untext_(v[i][1]) + ' ' + untext_(v[i][2])).trim(), emp: v[i][3], group: v[i][4] };
   }
   return null;
+}
+
+// ───────────────────────── วัดความเร็วจากเครื่องจริง ─────────────────────────
+// หน้าเว็บส่งเวลาแต่ละช่วงของการเปิดหน้า (มิลลิวินาที) มาหลังตารางขึ้นแล้ว → แท็บ "ความเร็ว" (ไม่เก็บว่าใคร)
+var TAB_PERF = 'ความเร็ว';
+var PERF_HEADERS = ['เมื่อ', 'build', 'เปิดในแอปไลน์', 'ระบบ', 'เน็ต', 'ตารางครั้งก่อนขึ้น (ms)', 'SDK โหลดเสร็จ (ms)', 'liff.init เสร็จ (ms)', 'ตารางสดขึ้น (ms)', 'เวลาสคริปต์ (ms)', 'อายุ token (วินาที)', 'ชื่อคีย์ใน URL ตอนเปิด'];
+var PERF_MAX_PER_DAY = 500;
+function perf_(p, now) {
+  if (!p || typeof p !== 'object') return { ok: false, error: 'bad_request' };
+  var c = cache_(), key = 'pf:' + fmt_(now, 'yyyy-MM-dd'), n = 0;
+  try { n = +(c && c.get(key)) || 0; } catch (x) { n = 0; }
+  if (n >= PERF_MAX_PER_DAY) return { ok: true, saved: false };
+  try { if (c) c.put(key, String(n + 1), 21600); } catch (x) {}
+  var numOrBlank = function (v) {   // รับเฉพาะตัวเลข 0 ถึง 1 ชม. (ms) นอกนั้นเว้นว่าง
+    if (!(typeof v === 'number' || (typeof v === 'string' && /^\d{1,9}(\.\d+)?$/.test(v)))) return '';
+    v = +v; return v === v && v >= 0 && v < 3600000 ? Math.round(v) : '';
+  };
+  var str = function (v, max) { return String(v == null ? '' : v).replace(/[^A-Za-z0-9_,.| -]/g, '').replace(/^[-+ ]+/, '').slice(0, max); };
+  var ss = ss_(), sh = ss.getSheetByName(TAB_PERF);
+  if (!sh) {
+    sh = ss.insertSheet(TAB_PERF, ss.getSheets().length);   // ต่อท้าย ไม่ขยับแท็บเดิม
+    sh.getRange(1, 1, 1, PERF_HEADERS.length).setValues([PERF_HEADERS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  sh.appendRow([fmt_(now, 'yyyy-MM-dd HH:mm'), str(p.build, 6), p.inLine === true ? 'ใช่' : p.inLine === false ? 'ไม่ใช่' : '', str(p.os, 12), str(p.net, 12),
+    numOrBlank(p.kept), numOrBlank(p.sdk), numOrBlank(p.init), numOrBlank(p.state), numOrBlank(p.ms), numOrBlank(p.tokAge), str(p.keys, 160)]);
+  return { ok: true, saved: true };
 }
 
 // ───────────────────────── LINE ─────────────────────────

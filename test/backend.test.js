@@ -118,6 +118,23 @@ t('ไม่มี exp: ไม่จำ token (จำแต่ผู้ใช้
 const h3 = load({ tokens: { tA: 'UA' } }); h3.addUser('UA', 'สมชาย', 'ใจดี', '1001', 'พนักงาน'); h3.hooks.cacheFail = true;
 r = h3.post({ action: 'state', idToken: 'tA' }); t('แคชล่ม: เปิดตารางได้', [r.ok, r.me.name], [true, 'สมชาย ใจดี']);
 r = h3.post({ action: 'book', idToken: 'tA', date: '2026-12-01', court: '3', start: 1020, len: 60 }); t('แคชล่ม: จองได้', [r.ok, r.done.kind], [true, 'booked']);
+// ───── วัดความเร็วจากเครื่องจริง → แท็บ "ความเร็ว" ─────
+const pf = load({ tokens: { tA: 'UA' } }); pf.addUser('UA', 'สมชาย', 'ใจดี', '1001', 'พนักงาน');
+const tabsBefore = Object.keys(pf.booking.sheets);
+r = pf.post({ action: 'perf', idToken: 'bad', p: { build: '7' } }); t('perf ต้องมี token จริง', [r.error, pf.booking.sheets['ความเร็ว']], ['bad_token', undefined]);
+r = pf.post({ action: 'perf', idToken: 'tA', p: { build: '7', inLine: true, os: 'ios', net: '4g', kept: null, sdk: 412.6, init: 903, state: 4210, ms: 1768, tokAge: 12, keys: 'access_token,id_token,context_token|liff.state' } });
+t('perf บันทึก', [r.ok, r.saved], [true, true]);
+t('perf แท็บใหม่ต่อท้าย แท็บเดิมไม่ขยับ', Object.keys(pf.booking.sheets), tabsBefore.concat(['ความเร็ว']));
+const prow = pf.booking.sheets['ความเร็ว'].rows;
+t('perf หัวตาราง 12 ช่อง', prow[0].length, 12);
+t('perf แถว: ตัวเลขปัด ไม่มีชื่อ/รหัสไลน์', JSON.parse(JSON.stringify(prow[1])), ['2026-12-01 08:00', '7', 'ใช่', 'ios', '4g', '', 413, 903, 4210, 1768, 12, 'access_token,id_token,context_token|liff.state']);
+t('perf ไม่มีรหัสไลน์หรือชื่อในแถว', JSON.stringify(prow).includes('UA') || JSON.stringify(prow).includes('สมชาย'), false);
+r = pf.post({ action: 'perf', idToken: 'tA', p: { build: '=1+1', inLine: 'x', os: '<script>', net: '+cmd', kept: -5, sdk: 'abc', init: 1e12, state: {}, ms: [], tokAge: '7', keys: '=HYPERLINK("x")&a=eyJhbGciOi' } });
+t('perf ค่าแปลกถูกล้าง ไม่มีสูตร', JSON.parse(JSON.stringify(pf.booking.sheets['ความเร็ว'].rows[2].slice(1))), ['11', '', 'script', 'cmd', '', '', '', '', '', 7, 'HYPERLINKxaeyJhbGciOi']);
+r = pf.post({ action: 'perf', idToken: 'tA' }); t('perf ไม่มีข้อมูล', r.error, 'bad_request');
+for (let i = 0; i < 510; i++) r = pf.post({ action: 'perf', idToken: 'tA', p: { build: '7' } });
+t('perf จำกัด 500 แถวต่อวัน', [r.saved, pf.booking.sheets['ความเร็ว'].rows.length], [false, 501]);
+r = pf.post({ action: 'state', idToken: 'tA' }); t('perf ไม่กระทบตาราง', [r.ok, r.bookings.length], [true, 0]);
 // ค่าตั้งที่เปลี่ยนระหว่างคำขอ ต้องมีผลในคำขอถัดไป (memo ล้างทุกคำขอ)
 const h4 = load({ tokens: { tA: 'UA' } }); h4.addUser('UA', 'สมชาย', 'ใจดี', '1001', 'พนักงาน');
 r = h4.post({ action: 'state', idToken: 'tA' }); t('จุดสนามค่าเริ่มต้น', r.court.set, true);

@@ -18,7 +18,8 @@ function mkSheet(name) {
       };
       return rg;
     },
-    setFrozenRows() {}
+    setFrozenRows() {},
+    appendRow(row) { rows.push(row.slice()); return sh; }
   };
   return sh;
 }

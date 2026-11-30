@@ -148,6 +148,34 @@ const noOverflow = page => page.evaluate(() => document.documentElement.scrollWi
     check('keep ไม่มี error ในหน้า', s.errs.length === 0, s.errs);
     await s.ctx.close();
   }
+  // ───── ส่งเวลาเปิดหน้า 1 ครั้งหลังตารางสดขึ้น (BUILD 7) ─────
+  {
+    const g = load({ tokens: { tA: 'UA' }, now: new Date('2026-12-01T08:10:00Z') });
+    g.addUser('UA', 'สมชาย', 'ใจดี', '1001', 'พนักงาน');
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    const page = await ctx.newPage();
+    const errs = []; page.on('pageerror', e => errs.push(String(e)));
+    const sent = [];
+    await page.addInitScript(() => { window.__perfTest = true; window.liff = { init: () => new Promise(r => setTimeout(r, 120)), isInClient: () => true, isLoggedIn: () => true, getIDToken: () => 'tA', getOS: () => 'ios', getDecodedIDToken: () => ({ iat: Math.floor(Date.now() / 1000) - 42, sub: 'UA', name: 'สมชาย' }), closeWindow() {} }; });
+    await page.route('**/macros/**', async route => { const body = JSON.parse(route.request().postData()); if (body.action === 'perf') sent.push(body); await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(g.post(body)) }); });
+    await page.goto(PAGE + '&liff.state=%2Fx#access_token=SECRETVALUE&id_token=SECRET2');
+    await page.waitForSelector('#v-board:not([hidden])');
+    await page.waitForTimeout(900);
+    check('perf ส่ง 1 ครั้ง', sent.length === 1, sent.length);
+    const p = (sent[0] || {}).p || {};
+    check('perf มีเวลาแต่ละช่วง เรียงตามลำดับ', p.build === '7' && p.kept === null && p.init >= 100 && p.state >= p.init && typeof p.ms === 'number', p);
+    check('perf บอกว่าเปิดในไลน์ ระบบ และอายุ token', p.inLine === true && p.os === 'ios' && p.tokAge >= 41 && p.tokAge <= 44, p);
+    check('perf ส่งแต่ชื่อคีย์ใน URL ไม่ส่งค่า', p.keys === 'access_token,id_token|mock,liff.state' && !JSON.stringify(p).includes('SECRET'), p.keys);
+    check('perf ไม่มีชื่อหรือรหัสไลน์', !/UA|สมชาย/.test(JSON.stringify(p)), p);
+    const row = g.booking.sheets['ความเร็ว'].rows[1];
+    check('perf ลงแท็บ ความเร็ว 1 แถว', g.booking.sheets['ความเร็ว'].rows.length === 2 && row[2] === 'ใช่' && row[3] === 'ios', row);
+    // เปิดซ้ำ: มีตารางครั้งก่อน → บันทึกเวลาที่ตารางเก่าขึ้นด้วย และยังส่งครั้งเดียว
+    await page.reload(); await page.waitForSelector('#b-sync', { state: 'hidden' }); await page.waitForTimeout(900);
+    const p2 = (sent[1] || {}).p || {};
+    check('perf เปิดซ้ำ: ส่งอีก 1 ครั้ง มีเวลาที่ตารางครั้งก่อนขึ้น', sent.length === 2 && typeof p2.kept === 'number' && p2.kept <= p2.state, p2);
+    check('perf ไม่มี error ในหน้า', errs.length === 0, errs);
+    await ctx.close();
+  }
   await browser.close();
   console.log(`\n${pass} pass, ${fail} fail`); process.exit(fail ? 1 : 0);
 })();

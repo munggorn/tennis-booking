@@ -204,11 +204,31 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
 (function () {
   'use strict';
   var CFG = window.BOOKING_CONFIG;
-  var BUILD = '6';
+  var BUILD = '7';
   var MOCK = /[?&]mock=1(&|$)/.test(location.search) && location.protocol === 'file:';
   var TEST = false;
   try { if (/[?&]test=1(&|$)/.test(location.search)) sessionStorage.setItem('tb_test', '1'); TEST = sessionStorage.getItem('tb_test') === '1'; } catch (x) {}
   var $ = function (id) { return document.getElementById(id); };
+  // ───── วัดความเร็วจากเครื่องจริง: เวลาแต่ละช่วงของการเปิดหน้า (ms นับจากเริ่มเปิด) ส่งครั้งเดียวหลังตารางสดขึ้น ไม่มีข้อมูลว่าใคร ─────
+  var PERF = { kept: null, sdk: null, init: null, state: null, ms: null, sent: false };
+  var tick = function () { try { return Math.round(performance.now()); } catch (x) { return null; } };
+  var URLKEYS = '';   // ชื่อคีย์ใน URL ตอนเปิด (ไม่เอาค่า) — ดูว่าไลน์ส่งอะไรมาให้ตั้งแต่ต้น
+  try {
+    var names = function (q) { return q.replace(/^[#?]/, '').split('&').map(function (kv) { return kv.split('=')[0]; }).filter(Boolean).slice(0, 12).join(','); };
+    URLKEYS = names(location.hash) + '|' + names(location.search);
+  } catch (x) {}
+  function sendPerf() {
+    if (PERF.sent || MOCK && !window.__perfTest) return; PERF.sent = true;
+    var p = { build: BUILD, kept: PERF.kept, sdk: PERF.sdk, init: PERF.init, state: PERF.state, ms: PERF.ms, keys: URLKEYS };
+    try { p.inLine = !!liff.isInClient(); } catch (x) {}
+    try { p.os = liff.getOS(); } catch (x) {}
+    try { p.net = (navigator.connection || {}).effectiveType || ''; } catch (x) {}
+    try { p.tokAge = Math.round(Date.now() / 1000 - liff.getDecodedIDToken().iat); } catch (x) {}
+    try {
+      fetch(CFG.API_URL, { method: 'POST', redirect: 'follow', keepalive: true, body: JSON.stringify({ action: 'perf', idToken: S.idToken, p: p }),
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' } }).catch(function () {});
+    } catch (x) {}
+  }
   var S = { data: null, day: null, idToken: null, busy: false, retry: null, pick: null, len: 90, cancelId: null, lastFocus: null, arrive: {}, stale: false };
 
   // ───── เวลา ─────
@@ -252,7 +272,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script'); s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; s.charset = 'utf-8';
       var t = setTimeout(function () { reject(new Error('sdk timeout')); }, 15000);
-      s.onload = function () { clearTimeout(t); resolve(); };
+      s.onload = function () { clearTimeout(t); PERF.sdk = tick(); resolve(); };
       s.onerror = function () { clearTimeout(t); reject(new Error('sdk load')); };
       document.head.appendChild(s);
     });
@@ -288,8 +308,8 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
   }
   function start() {
     var old = MOCK && /[?&]nokeep=1(&|$)/.test(location.search) ? null : keptBoard();
-    if (old) { S.stale = true; render(old, true); } else show('v-loading');
-    var ready = loadSdk().then(function () { return liff.init({ liffId: CFG.LIFF_ID }); });   // ขนานกับ freshCheck
+    if (old) { S.stale = true; render(old, true); PERF.kept = tick(); } else show('v-loading');
+    var ready = loadSdk().then(function () { return liff.init({ liffId: CFG.LIFF_ID }); }).then(function () { PERF.init = tick(); });   // ขนานกับ freshCheck
     ready.catch(function () {});
     freshCheck().then(function () { return ready; })
       .then(function () {
@@ -303,6 +323,7 @@ button,a.btn{font:inherit;cursor:pointer;touch-action:manipulation;text-decorati
           if (!r) return;
           var was = S.stale, y = window.scrollY; S.stale = false;
           if (was && !$('v-board').hidden && $('sheet').hidden) { render(r); window.scrollTo(0, y); } else render(r, true);
+          PERF.state = tick(); PERF.ms = r.ms; setTimeout(sendPerf, 300);
         });
       })
       .catch(function (err) { console.warn(err); showError('network', start); });
